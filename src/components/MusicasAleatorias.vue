@@ -130,7 +130,7 @@ Processamento de áudio e funções do catálogo permanecem iguais ao original.
               <!-- CAPA -->
               <div class="left">
                 <div class="cover-wrapper">
-                  <img :src="m.cover || '/LogoMusic.jpg'" class="cover" />
+                  <CoverImage :track="m" class="cover" />
                   <span class="mdi mdi-play play-icon"></span>
                 </div>
               </div>

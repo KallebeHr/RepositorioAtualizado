@@ -16,7 +16,7 @@
         class="card"
         @click="selecionarCantor(a)"
       >
-        <img src="/LogoMusic.jpg" class="cover" />
+        <CoverImage kind="cantor" :name="a.nome" class="cover" />
         <div class="info">
           <h2 class="artist-name">{{ a.nome }}</h2>
           <p class="artist-meta">{{ a.musicas.length }} músicas</p>

@@ -18,7 +18,9 @@
     "b2:cors:check": "node b2-backend/configure-cors.mjs",
     "b2:cors": "node b2-backend/configure-cors.mjs --apply",
     "app:local": "npm run build && vite preview --port 3000 --strictPort",
-    "test:releases": "vite build --mode release-test && node scripts/build-pwa.mjs && firebase emulators:exec --only auth,firestore --project demo-repertorio \"node tests/releases.integration.mjs\""
+    "test:releases": "vite build --mode release-test && node scripts/build-pwa.mjs && firebase emulators:exec --only auth,firestore --project demo-repertorio \"node tests/releases.integration.mjs\"",
+    "capas:orfaos": "node b2-backend/capas-orfaos.mjs",
+    "test:covers-playback": "node tests/covers-playback.integration.mjs"
   },
   "dependencies": {
     "@fontsource/bebas-neue": "^5.3.0",

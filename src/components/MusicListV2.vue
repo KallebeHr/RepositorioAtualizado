@@ -17,7 +17,7 @@
     <p v-if="loading" role="status">Carregando músicas…</p>
     <section class="grid">
       <article v-for="track in filtered" :key="track.id" class="card">
-        <img src="/LogoMusic.jpg" alt="" />
+        <CoverImage :track="track" alt="" />
         <div><h2>{{ track.title }}</h2><p>{{ track.cantor }} · {{ track.estilos.join(', ') }}</p></div>
         <p class="metadata">{{ formatDuration(durationOf(track)) }} · {{ formatBytes(bytesOf(track)) }}</p>
         <div class="actions">

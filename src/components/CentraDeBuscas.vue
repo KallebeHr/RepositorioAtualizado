@@ -36,7 +36,7 @@
             class="music-card"
             @click="play(m)"
           >
-            <img :src="m.coverUrl || '/LogoMusic.jpg'" class="cover" />
+            <CoverImage :track="m" class="cover" />
 
             <div class="info">
               <h3 class="title">{{ m.title }}</h3>

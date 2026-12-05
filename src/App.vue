@@ -31,6 +31,7 @@ import EqualizerActivation from '@/components/EqualizerActivation.vue'
 import { useAddonStore } from '@/stores/useAddonStore'
 import { usePlayerStore } from '@/stores/usePlayerStore'
 import { startDevicePresence } from '@/services/devices'
+import { loadCovers } from '@/services/covers'
 const user=useUserStore(),library=useLibraryStore(),downloads=useDownloadStore()
 const addons=useAddonStore(),player=usePlayerStore()
 let stopPresence
@@ -39,7 +40,7 @@ watch(()=>addons.canEqualize,()=>player._applyEq())
 watch(()=>user.user?.uid,uid=>{library.init(uid);downloads.init(uid)},{immediate:true})
 watch(()=>user.hasActiveSubscription,active=>{if(!active)downloads.pauseAll()})
 const online=()=>library.flush(),offline=()=>downloads.pauseAll()
-onMounted(()=>{window.addEventListener('online',online);window.addEventListener('offline',offline)})
+onMounted(()=>{loadCovers();window.addEventListener('online',online);window.addEventListener('offline',offline)})
 onBeforeUnmount(()=>{stopPresence?.();window.removeEventListener('online',online);window.removeEventListener('offline',offline)})
 </script>
 <style>html,body,#app{background:#101010}.repertorio-app{background:#101010!important}.app-content{min-height:60vh;padding-bottom:100px}button:focus-visible,a:focus-visible{outline:2px solid #5ee4a0;outline-offset:3px}</style>

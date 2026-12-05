@@ -43,7 +43,7 @@ export default {
     headers.set('Content-Type', metadata.httpMetadata?.contentType || 'audio/mpeg')
     headers.set('Accept-Ranges', 'bytes')
     headers.set('ETag', metadata.httpEtag)
-    headers.set('Cache-Control', 'public, max-age=86400')
+    headers.set('Cache-Control', key.startsWith('capas-v2/') ? 'public, max-age=31536000, immutable' : 'public, max-age=86400')
     if (request.headers.get('If-None-Match') === metadata.httpEtag) return new Response(null, { status: 304, headers })
     const ifRange = request.headers.get('If-Range')
     const range = parseRange(!ifRange || ifRange === metadata.httpEtag ? request.headers.get('Range') : null, metadata.size)

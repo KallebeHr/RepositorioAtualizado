@@ -29,7 +29,7 @@
             </div>
 
             <div class="cover-wrap">
-              <img :src="m.coverUrl || '/LogoMusic.jpg'" class="cover" alt="Capa da música" />
+              <CoverImage :track="m" size="full" class="cover" alt="Capa da música" />
             </div>
 
             <div class="body">

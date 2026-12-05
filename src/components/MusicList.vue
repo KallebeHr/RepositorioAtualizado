@@ -54,7 +54,7 @@
     <!-- Grid de músicas -->
     <section v-if="!loading && filtros.estilos.length && filtros.cantores.length && filtradas.length" class="grid">
       <div v-for="m in filtradas" :key="m.id" class="card">
-        <img src="/LogoMusic.jpg" class="cover" />
+        <CoverImage :track="m" class="cover" />
         <div class="info">
           <h2 class="track-title">{{ m.title }}</h2>
           <p class="track-meta">

@@ -1,6 +1,6 @@
 <template>
   <div class="card">
-    <img src="/LogoMusic.jpg" class="cover" />
+    <CoverImage :track="music" class="cover" />
 
     <div class="info">
       <h2 class="track-title">{{ music.title }}</h2>

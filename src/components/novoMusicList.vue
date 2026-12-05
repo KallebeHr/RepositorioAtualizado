@@ -49,7 +49,7 @@
           @click="openCategory(cat.name)"
         >
           <div class="folder-icon">
-            <i class="mdi mdi-folder"></i>
+            <CoverImage kind="pasta" :name="cat.name" class="folder-cover" alt="" />
             <span class="folder-badge">{{ cat.artistCount }}</span>
           </div>
 
@@ -75,13 +75,7 @@
           @click="openArtist(art.name)"
         >
           <div class="folder-icon artist-icon">
-            <img
-              v-if="art.coverUrl"
-              :src="art.coverUrl"
-              class="artist-thumb"
-              alt=""
-            />
-            <i v-else class="mdi mdi-account-music"></i>
+            <CoverImage kind="cantor" :name="art.name" class="artist-thumb" alt="" />
             <span class="folder-badge">{{ art.songCount }}</span>
           </div>
 
@@ -109,7 +103,7 @@
         >
           <span class="song-idx">{{ idx + 1 }}</span>
 
-          <img :src="m.coverUrl || '/LogoMusic.jpg'" class="song-cover" />
+          <CoverImage :track="m" class="song-cover" />
 
           <div class="song-info">
             <div class="song-title-wrap">
@@ -177,7 +171,7 @@
 
         <div v-if="searchResults.length" class="results">
           <div v-for="m in searchResults" :key="m.id" class="music-card">
-            <img :src="m.coverUrl || '/LogoMusic.jpg'" class="cover" />
+            <CoverImage :track="m" class="cover" />
 
             <div class="info">
               <div class="modal-title-wrap">
@@ -589,6 +583,14 @@ async function saveLocal(m){if(!userStore.hasActiveSubscription)return toast.war
   align-items: center;
   justify-content: center;
   font-size: 32px;
+}
+
+.folder-cover {
+  width: 64px;
+  height: 64px;
+  object-fit: cover;
+  border-radius: 14px;
+  display: block;
 }
 
 .artist-thumb {

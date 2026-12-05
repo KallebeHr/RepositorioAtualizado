@@ -1,0 +1,41 @@
+.DS_Store
+node_modules
+/dist
+
+# local env files
+.env.local
+.env.*.local
+
+# Log files
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Editor directories and files
+.idea
+.vscode
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+.vercel
+
+# Credenciais privadas dos servidores locais
+b2-backend/.env
+b2-backend/.env.*
+!b2-backend/.env.r2-v2.example
+
+# Resultados locais dos testes
+*-debug.log
+tests/browser-failure.png
+b2-backend/b2-cors-backup-*.json
+
+# Credenciais e pacotes locais não acompanham os commits de publicação.
+b2-backend/firebase-service-account*.json
+b2-backend/*.zip
+
+.secrets/
+b2-backend/migration-report.json

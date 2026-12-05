@@ -10,16 +10,23 @@ import { normalizeTrack, trackKey } from '../utils/media.js'
 import { applyPlaybackVolume, normalizeVolume } from '../utils/audio-volume.mjs'
 import { folderOf, folderLabel, continuationTracks } from '../utils/folders.mjs'
 import { getFolderTracks } from '../services/catalog.js'
+import { mediaArtwork, markCoverBroken } from '../services/covers.js'
+import { isIOSDevice, classifyMediaError, recoveryPlan, isStuck, safeResumePosition } from '../utils/playback-recovery.mjs'
 
 // Um único elemento de áudio e um único grafo, independente da rota.
 let audio, context, source, input, output, filters = [], currentBlobUrl
 let generation = 0, activeTrack = null, activeOwner = '', lastCheckpoint = 0
+// Controle de reprodução e recuperação. Nada aqui cria outro elemento de áudio.
+let userPaused = false, retries = 0, skipsInARow = 0, retryTimer = null, stallTimer = null, sleepTimeout = null
+let recovering = false, resumeWhenOnline = null, lastPositionState = 0, metadataSignature = '', listenersReady = false, channel = null
+const tabId = Math.random().toString(36).slice(2)
+const IOS = typeof navigator !== 'undefined' && isIOSDevice(navigator.userAgent, navigator.platform, navigator.maxTouchPoints)
 
 export const usePlayerStore = defineStore('player', {
   state: () => ({
     queue: [], currentIndex: -1, sound: null, isPlaying: false, volume: 1,
     fullList: [], eqOpen: false, loading: false, error: '', sleepAt: null,
-    playbackFolder: null, continuousPlayback: true, continuing: false, positionSeconds: 0, resumeAt: 0,
+    playbackFolder: null, continuousPlayback: true, continuing: false, positionSeconds: 0, resumeAt: 0, buffering: false,
     eq: { enabled: true, ready: false, bands: [
       { key: '60', label: 'Grave', freq: 60, gain: 0 }, { key: '170', label: 'Médio-grave', freq: 170, gain: 0 },
       { key: '350', label: 'Médio', freq: 350, gain: 0 }, { key: '1k', label: 'Voz', freq: 1000, gain: 0 },
@@ -32,6 +39,10 @@ export const usePlayerStore = defineStore('player', {
     howlerAudioEl: () => audio || null,
     audioOutput: () => output || null,
     audioContext: () => context || null,
+    // No iPhone/iPad o volume do HTML é somente leitura. O ganho por Web Audio só existe quando
+    // o equalizador pediu o grafo; sem ele, o áudio fica no elemento nativo (mais seguro com a tela
+    // bloqueada) e o volume é o dos botões do aparelho.
+    volumeAdjustable: () => !IOS || !!output,
     continuationFolder: state => folderOf(state.queue.at(-1), state.playbackFolder),
     continuationLabel() { return folderLabel(this.continuationFolder) },
   },
@@ -91,16 +102,23 @@ export const usePlayerStore = defineStore('player', {
         audio = new Audio()
         audio.crossOrigin = 'anonymous'
         audio.preload = 'metadata'
-        audio.addEventListener('play', () => { this.isPlaying = true; this._updateMediaSession() })
-        audio.addEventListener('pause', () => { this.checkpoint(true); this.isPlaying = false; this._updateMediaSession() })
+        // Safari/iOS: trata a página como reprodução de mídia (toca em modo silencioso e em segundo plano).
+        try { if (navigator.audioSession) navigator.audioSession.type = 'playback' } catch {}
+        audio.addEventListener('play', () => { this.isPlaying = true; this._announcePlaying(); this._updateMediaSession() })
+        audio.addEventListener('pause', () => { this.checkpoint(true); this.isPlaying = false; clearTimeout(stallTimer); this._updateMediaSession() })
         audio.addEventListener('ended', () => { this.checkpoint(true, true); this.next() })
-        window.addEventListener('pagehide', () => this.checkpoint(true))
-        audio.addEventListener('error', () => { this.loading = false; this.isPlaying = false; this.error = 'Não foi possível carregar o áudio. Confira a conexão, o formato e o CORS do B2/R2 para este endereço do site.' })
+        audio.addEventListener('playing', () => { this.buffering = false; this.error = ''; retries = 0; skipsInARow = 0; resumeWhenOnline = null; clearTimeout(stallTimer); this._updatePosition(true) })
+        audio.addEventListener('waiting', () => { if (!this.loading) this._watchStall() })
+        audio.addEventListener('stalled', () => { if (!this.loading && !audio.paused) this._watchStall() })
+        audio.addEventListener('canplay', () => { this.buffering = false })
+        for (const name of ['loadedmetadata', 'durationchange', 'seeked', 'ratechange']) audio.addEventListener(name, () => this._updatePosition(true))
+        audio.addEventListener('error', () => this._onAudioError())
         audio.addEventListener('timeupdate', () => {
-          if (this.sleepAt && Date.now() >= this.sleepAt) { audio.pause(); this.sleepAt = null }
+          if (this.sleepAt && Date.now() >= this.sleepAt) this._sleepNow()
           if (!this.loading && Date.now() - lastCheckpoint > 5000) { lastCheckpoint = Date.now(); this.checkpoint() }
           this._updatePosition()
         })
+        this._setupLifecycle()
       }
       if (!this.sound) this.sound = markRaw({
         _sounds: [{ _node: audio }],
@@ -113,24 +131,30 @@ export const usePlayerStore = defineStore('player', {
       })
       return audio
     },
-    async play(index = this.currentIndex, { startAt = 0 } = {}) {
+    async play(index = this.currentIndex, { startAt = 0, retry = false } = {}) {
       if (index < 0 || index >= this.queue.length) return
       if (!useUserStore().hasActiveSubscription) { this.error = 'Ative sua assinatura para ouvir músicas.'; return }
       this.checkpoint(true)
       const owner = useUserStore().user?.uid
       const request = ++generation
+      userPaused = false
+      clearTimeout(retryTimer); clearTimeout(stallTimer)
+      if (!retry) { retries = 0; resumeWhenOnline = null }
+      recovering = false
+      this.buffering = false
       this.positionSeconds = 0; this.resumeAt = 0
       this.currentIndex = index
       this.persist()
       this.loading = true
       this.error = ''
       const element = this._ensureAudio()
-      // Libera Web Audio durante o gesto de toque, antes da consulta local.
-      await this.eqInitOrReconnect().catch(() => {})
+      // Libera Web Audio durante o gesto de toque, antes da consulta local (quando o grafo é necessário).
+      if (this._graphWanted()) await this.eqInitOrReconnect().catch(() => {})
       try {
         const playback = await getPlaybackSource(owner, this.current)
         if (request !== generation || owner !== useUserStore().user?.uid) { if (playback.local) URL.revokeObjectURL(playback.url); return }
-        element.pause()
+        // Sem pause() antes de trocar o endereço: a sessão de mídia do sistema continua ativa
+        // e a troca de faixa funciona também com a tela bloqueada.
         if (currentBlobUrl) URL.revokeObjectURL(currentBlobUrl)
         currentBlobUrl = playback.local ? playback.url : null
         activeOwner = owner
@@ -147,7 +171,7 @@ export const usePlayerStore = defineStore('player', {
         this._updateMediaSession()
         await element.play()
       } catch (error) {
-        if (request === generation) {
+        if (request === generation && error?.name !== 'AbortError' && !recovering) {
           this.isPlaying = false
           this.error = error?.name === 'NotAllowedError' ? 'Toque em reproduzir para iniciar a música.' : element.error ? 'Não foi possível carregar o áudio. Confira a conexão, o formato e o CORS do B2/R2 para este endereço do site.' : error.message || 'Erro ao reproduzir.'
         }
@@ -157,27 +181,30 @@ export const usePlayerStore = defineStore('player', {
       if (!audio?.src) { if (this.queue.length) await this.play(Math.max(0, this.currentIndex), {startAt:this.resumeAt}); return }
       if (!useUserStore().hasActiveSubscription) { this.error = 'Ative sua assinatura para ouvir músicas.'; return }
       if (audio.paused) {
-        await this.eqInitOrReconnect().catch(() => {})
-        await audio.play().catch(() => { this.error = 'Toque novamente para reproduzir.' })
-      } else audio.pause()
+        userPaused = false
+        if (this._graphWanted()) await this.eqInitOrReconnect().catch(() => {})
+        await audio.play().catch(error => { if (error?.name === 'AbortError') return; this.error = 'Toque novamente para reproduzir.' })
+      } else this.pause()
     },
+    // Pausa pedida pela pessoa (botão, tela de bloqueio, fone). Pausas do sistema não passam por aqui.
+    pause() { userPaused = true; clearTimeout(retryTimer); resumeWhenOnline = null; audio?.pause() },
     async next() {
       if (this.currentIndex < this.queue.length - 1) return this.play(this.currentIndex + 1)
-      if (this.continuing || !this.current || !this.continuousPlayback) { if (!this.continuing) audio?.pause(); return }
+      if (this.continuing || !this.current || !this.continuousPlayback) { if (!this.continuing) this.pause(); return }
       const last = this.current, folder = folderOf(last, this.playbackFolder), run = generation
       this.continuing = true
       try {
         const tracks = await getFolderTracks(folder, useUserStore().user?.uid)
         if (run !== generation || !this.continuousPlayback || trackKey(this.current) !== trackKey(last)) return
         const nextFolder = continuationTracks(tracks, last, folder)
-        if (!nextFolder.length) { audio?.pause(); this.error = navigator.onLine ? 'A fila terminou e esta pasta não possui outras músicas disponíveis.' : 'A fila terminou. Salve a pasta offline para continuar sem internet.'; return }
+        if (!nextFolder.length) { this.pause(); this.error = navigator.onLine ? 'A fila terminou e esta pasta não possui outras músicas disponíveis.' : 'A fila terminou. Salve a pasta offline para continuar sem internet.'; return }
         this.playbackFolder = folder
         this.checkpoint(true, true)
         this.queue = nextFolder.map(normalizeTrack)
         this.fullList = [...this.queue]
         return this.play(0)
       } catch (error) {
-        if (run === generation) { audio?.pause(); this.error = 'A fila terminou. Não foi possível carregar a pasta; tente novamente quando a conexão voltar.' }
+        if (run === generation) { this.pause(); this.error = 'A fila terminou. Não foi possível carregar a pasta; tente novamente quando a conexão voltar.' }
       } finally { this.continuing = false }
     },
     setContinuousPlayback(value) { this.continuousPlayback = !!value; this.persist() },
@@ -192,10 +219,17 @@ export const usePlayerStore = defineStore('player', {
     seekTo(seconds) { if (audio && Number.isFinite(Number(seconds))) audio.currentTime = Math.max(0, Number(seconds)) },
     _applyVolume() { applyPlaybackVolume(audio, output, context, this.volume) },
     setVolume(value) { this.volume = normalizeVolume(value, this.volume); this._applyVolume(); this.persist() },
-    setSleepTimer(minutes) { this.sleepAt = minutes > 0 ? Date.now() + minutes * 60000 : null },
+    setSleepTimer(minutes) {
+      clearTimeout(sleepTimeout)
+      this.sleepAt = minutes > 0 ? Date.now() + minutes * 60000 : null
+      // Além do relógio da reprodução, um temporizador próprio garante a pausa mesmo em segundo plano.
+      if (this.sleepAt) sleepTimeout = setTimeout(() => this._sleepNow(), minutes * 60000 + 50)
+    },
+    _sleepNow() { if (!this.sleepAt || Date.now() < this.sleepAt - 1000) return; this.sleepAt = null; clearTimeout(sleepTimeout); this.pause() },
     stop() {
       this.checkpoint(true)
       activeTrack = null; activeOwner = ''; this.resumeAt = 0; this.positionSeconds = 0
+      clearTimeout(retryTimer); clearTimeout(stallTimer); retries = 0; skipsInARow = 0; resumeWhenOnline = null; this.buffering = false; metadataSignature = ''
       generation++
       if (audio) { audio.pause(); audio.removeAttribute('src'); audio.load() }
       if (currentBlobUrl) URL.revokeObjectURL(currentBlobUrl)
@@ -238,6 +272,8 @@ export const usePlayerStore = defineStore('player', {
         input.connect(filters[0])
         filters.forEach((filter, index) => filter.connect(filters[index + 1] || output))
         output.connect(context.destination)
+        // O sistema pode suspender o contexto ao bloquear a tela; enquanto a música está ativa, tenta voltar.
+        context.addEventListener('statechange', () => { if (context.state !== 'running' && audio && !audio.paused && !userPaused) context.resume().catch(() => {}) })
         this._applyEq()
         this._applyVolume()
       }
@@ -262,30 +298,133 @@ export const usePlayerStore = defineStore('player', {
       const gain = Math.max(-12, Math.min(12, Number(value) || 0))
       this.eq.bands[index].gain = gain
       if (filters[index]) filters[index].gain.value = gain
+      else if (gain !== 0) this.eqInitOrReconnect().catch(() => {})
       this.persist()
     },
     eqReset() { if (!useAddonStore().requireEqualizer()) return false; this.eq.bands.forEach(band => this.eqSetBandGain(band.key, 0)); return true },
+    // O grafo Web Audio (equalizador e volume por ganho) só é criado quando necessário no iPhone/iPad,
+    // onde rotear o elemento por Web Audio pode interromper o áudio com a tela bloqueada.
+    // No iOS o grafo só nasce quando o equalizador realmente altera o som (alguma banda fora de zero).
+    _graphWanted() { return !IOS || !!context || (this.eq.enabled && useAddonStore().canEqualize && this.eq.bands.some(band => band.gain !== 0)) },
+    _announcePlaying() {
+      try { channel?.postMessage({ type: 'playing', id: tabId }) } catch {}
+    },
+    // Ouvintes globais criados uma única vez, junto com o elemento de áudio.
+    _setupLifecycle() {
+      if (listenersReady || typeof window === 'undefined') return
+      listenersReady = true
+      try {
+        if (typeof BroadcastChannel === 'function') {
+          channel = new BroadcastChannel('repertorio-player')
+          // Uma única janela toca por vez: a que começou depois assume e as outras pausam.
+          channel.onmessage = event => {
+            if (event.data?.type !== 'playing' || event.data.id === tabId || !audio || audio.paused) return
+            this.pause(); this.error = 'A música foi pausada porque o Repertório começou a tocar em outra janela.'
+          }
+        }
+      } catch {}
+      const hidden = () => this.checkpoint(true)
+      window.addEventListener('pagehide', hidden)
+      document.addEventListener('freeze', hidden)
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') hidden(); else this._resync() })
+      window.addEventListener('pageshow', () => this._resync())
+      window.addEventListener('online', () => {
+        if (resumeWhenOnline && !userPaused) { const { position } = resumeWhenOnline; resumeWhenOnline = null; this._reload(position) }
+      })
+      window.addEventListener('repertorio:covers-ready', () => this._updateMediaSession())
+    },
+    // Ao voltar do segundo plano: sincroniza a interface e confere se o sistema não deixou o áudio travado.
+    _resync() {
+      if (!audio?.src) return
+      this.isPlaying = !audio.paused
+      this._updateMediaSession(); this._updatePosition(true)
+      if (context && context.state !== 'running' && !audio.paused && !userPaused) context.resume().catch(() => {})
+      const before = audio.currentTime
+      if (!audio.paused && !this.loading) setTimeout(() => {
+        if (audio && isStuck({ paused: audio.paused, ended: audio.ended, loading: this.loading, buffering: this.buffering, before, after: audio.currentTime }) && navigator.onLine) this._reload(before)
+      }, 3000)
+    },
+    _watchStall() {
+      this.buffering = true
+      clearTimeout(stallTimer)
+      stallTimer = setTimeout(() => { if (this.buffering && audio && !audio.paused && !userPaused) this._onAudioError({ stalled: true }) }, 20000)
+    },
+    // Recarrega a faixa atual na posição indicada, consultando o endereço de novo (arquivo salvo ou rede).
+    _reload(position) {
+      if (this.currentIndex < 0 || userPaused) return
+      const startAt = safeResumePosition(position, Number(audio?.duration))
+      return this.play(this.currentIndex, { startAt, retry: true })
+    },
+    _onAudioError(info = {}) {
+      if (!activeTrack || (!audio?.src && !info.stalled)) return
+      const code = info.stalled ? 2 : audio.error?.code
+      const online = navigator.onLine, kind = classifyMediaError(code, online)
+      const position = audio.currentTime || this.positionSeconds || 0
+      clearTimeout(stallTimer)
+      this.loading = false; this.buffering = false
+      const plan = recoveryPlan({ kind, attempt: retries, online, hasNext: this.currentIndex < this.queue.length - 1, skipsInARow, wantPlaying: !userPaused })
+      if (plan.action === 'wait') {
+        this.isPlaying = false
+        this.error = 'Sem internet. A música continua sozinha quando a conexão voltar.'
+        recovering = true
+        resumeWhenOnline = { position }
+      } else if (plan.action === 'retry') {
+        retries++
+        recovering = true
+        this.error = 'Conexão instável. Tentando novamente…'
+        clearTimeout(retryTimer)
+        retryTimer = setTimeout(() => this._reload(position), plan.delay)
+      } else if (plan.action === 'skip') {
+        skipsInARow++
+        const title = this.current?.title || 'esta música'
+        this.next()
+        this.error = `Não foi possível tocar “${title}”. Passando para a próxima.`
+      } else {
+        this.isPlaying = false
+        if (kind !== 'aborted') this.error = 'Não foi possível carregar o áudio. Confira a conexão, o formato e o CORS do B2/R2 para este endereço do site.'
+      }
+    },
+    // Metadados e capa para a tela de bloqueio, a notificação e os fones.
     _updateMediaSession() {
       if (!('mediaSession' in navigator) || !this.current) return
       try {
-        navigator.mediaSession.metadata = new MediaMetadata({
-          title: this.current.title || 'Música', artist: this.current.cantor || '', album: 'Repertório Atualizado',
-          artwork: [{ src: new URL('/icons/icon-512.png', location.origin).href, sizes: '512x512', type: 'image/png' }],
-        })
-        navigator.mediaSession.playbackState = this.isPlaying ? 'playing' : 'paused'
-        const handlers = {
-          play: () => { if (!this.isPlaying) this.togglePlay() }, pause: () => audio?.pause(),
-          previoustrack: () => this.prev(), nexttrack: () => this.next(),
-          seekto: details => this.seekTo(details.seekTime),
-          seekbackward: details => this.seekTo((audio?.currentTime || 0) - (details.seekOffset || 10)),
-          seekforward: details => this.seekTo((audio?.currentTime || 0) + (details.seekOffset || 10)),
+        const art = mediaArtwork(this.current)
+        const signature = trackKey(this.current) + '|' + (art.custom?.src || art.fallback.src)
+        if (signature !== metadataSignature) {
+          metadataSignature = signature
+          const track = this.current
+          const set = artwork => { navigator.mediaSession.metadata = new MediaMetadata({ title: track.title || 'Música', artist: track.cantor || '', album: 'Repertório Atualizado', artwork }) }
+          set([art.custom || art.fallback])
+          if (art.custom) {
+            // Se a imagem personalizada não carregar, a notificação volta para o ícone do aplicativo.
+            const probe = new Image()
+            probe.onerror = () => { markCoverBroken(art.custom.src); if (metadataSignature === signature) { try { set([art.fallback]) } catch {} } }
+            probe.src = art.custom.src
+          }
         }
-        Object.entries(handlers).forEach(([action, handler]) => { try { navigator.mediaSession.setActionHandler(action, handler) } catch {} })
+        navigator.mediaSession.playbackState = this.isPlaying ? 'playing' : 'paused'
+        this._registerMediaHandlers()
       } catch {}
     },
-    _updatePosition() {
+    _registerMediaHandlers() {
+      const handlers = {
+        play: () => { if (audio?.paused || !audio?.src) this.togglePlay() },
+        pause: () => this.pause(),
+        stop: () => this.pause(),
+        previoustrack: () => this.prev(),
+        nexttrack: () => this.next(),
+        seekto: details => this.seekTo(details.seekTime),
+        // Sem avançar/voltar 10 s: no iOS esses botões substituem anterior/próxima na tela de bloqueio.
+        seekbackward: null, seekforward: null,
+      }
+      Object.entries(handlers).forEach(([action, handler]) => { try { navigator.mediaSession.setActionHandler(action, handler) } catch {} })
+    },
+    _updatePosition(force = false) {
       if (!navigator.mediaSession?.setPositionState || !Number.isFinite(audio?.duration) || !audio.duration) return
-      try { navigator.mediaSession.setPositionState({ duration: audio.duration, position: Math.min(audio.currentTime, audio.duration), playbackRate: audio.playbackRate }) } catch {}
+      const now = Date.now()
+      if (!force && now - lastPositionState < 1000) return
+      lastPositionState = now
+      try { navigator.mediaSession.setPositionState({ duration: audio.duration, position: Math.min(audio.currentTime, audio.duration), playbackRate: audio.playbackRate || 1 }) } catch {}
     },
   },
 })

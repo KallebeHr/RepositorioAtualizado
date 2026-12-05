@@ -169,7 +169,8 @@ function applyEqEnabled() { player.eqSetEnabled(eqEnabled.value).then(refreshVis
 function onBandChange() { bands.value.forEach(b => player.eqSetBandGain(b.key, b.gain)) }
 function resetEq() { player.eqReset() }
 function applyPreset(name) { if (!addons.requireEqualizer()) return; const presets = { bass: [6,4,1,-1,-1,0], vocal: [-2,-1,2,4,3,1], bright: [0,-1,-1,1,3,5] }; if (presets[name]) bands.value.forEach((b,i) => player.eqSetBandGain(b.key,presets[name][i])) }
-function ensureEqConnection() { if (!player.current) return; return player.eqInitOrReconnect().then(refreshVisualizer).catch(() => {}) }
+// Sem o painel aberto, só conecta quando necessário (no iPhone/iPad o equalizador zerado não cria o grafo).
+function ensureEqConnection() { if (!player.current) return; if (!eqUIOpen.value && !player._graphWanted()) return; return player.eqInitOrReconnect().then(refreshVisualizer).catch(() => {}) }
 
 /* =========================================================
    audiomotion-analyzer — VISUAL CIRCULAR FUTURISTA

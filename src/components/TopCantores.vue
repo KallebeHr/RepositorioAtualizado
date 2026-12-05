@@ -29,7 +29,7 @@
             </div>
 
             <div class="cover-wrap">
-              <img :src="c.coverUrl || '/LogoMusic.jpg'" class="cover" alt="Capa do cantor" />
+              <CoverImage kind="cantor" :name="c.nome" size="full" class="cover" alt="Capa do cantor" />
             </div>
 
             <div class="body">

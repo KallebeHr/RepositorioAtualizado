@@ -10,6 +10,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { S3Client } from '@aws-sdk/client-s3'
 import { Upload } from '@aws-sdk/lib-storage'
+import { registerCoverRoutes } from './r2-covers.mjs'
 
 
 export function r2Configuration(env = process.env) {
@@ -25,7 +26,7 @@ export function r2Configuration(env = process.env) {
   }
 }
 
-export function createApp({ env = process.env, uploadObject, objectPrefix = 'musicas' } = {}) {
+export function createApp({ env = process.env, uploadObject, objectPrefix = 'musicas', coverStorage } = {}) {
   if (!['musicas', 'testes', 'musicas-v2'].includes(objectPrefix)) throw new Error('Prefixo de envio inválido.')
   const app = express()
   const origins = new Set((env.ADMIN_ORIGINS || 'http://localhost:3000,http://127.0.0.1:3000').split(',').map(value => value.trim()))
@@ -81,6 +82,8 @@ export function createApp({ env = process.env, uploadObject, objectPrefix = 'mus
       await fsp.unlink(req.file.path).catch(() => {})
     }
   })
+  // Capas de cantores e estilos (prefixo capas-v2) usam o mesmo bucket e as mesmas credenciais.
+  if (objectPrefix === 'musicas-v2') registerCoverRoutes(app, { configuration: () => r2Configuration(env), ...coverStorage })
   app.use((error, req, res, next) => {
     if (error instanceof multer.MulterError) return res.status(400).json({ error: error.code === 'LIMIT_FILE_SIZE' ? `O arquivo ultrapassa ${Math.round(maxSize / 1024 / 1024)} MB.` : 'Selecione apenas um arquivo por envio.' })
     res.status(500).json({ error: 'Erro no servidor local.' })

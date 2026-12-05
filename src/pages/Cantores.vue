@@ -19,11 +19,7 @@
     <div v-if="!loading && filtrados.length" class="grid">
       <div v-for="c in filtrados" :key="c" class="card">
         <div class="cover-container">
-          <img
-            src="/LogoMusic.jpg"
-            class="cover"
-            alt="Foto do cantor"
-          />
+          <CoverImage kind="cantor" :name="c" size="full" class="cover" alt="Foto do cantor" />
         </div>
         <div class="info">
           <h2 class="cantor-name">{{ c }}</h2>

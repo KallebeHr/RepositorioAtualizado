@@ -25,7 +25,7 @@
     <!-- Lista -->
     <section v-if="!loading && filtradas.length" class="grid">
       <div v-for="m in filtradas" :key="favoriteId(m)" class="card">
-        <img src="/LogoMusic.jpg" class="cover" />
+        <CoverImage :track="m" class="cover" />
         <div class="info">
           <h2 class="track-title">{{ m.title }}</h2>
           <p class="track-meta">

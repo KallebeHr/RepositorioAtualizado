@@ -45,7 +45,7 @@
       <div class="folders-grid">
         <article v-for="cat in categories" :key="cat.name" class="folder-card">
           <button class="folder-open" @click="openCategory(cat.name)" :aria-label="'Abrir pasta '+cat.name">
-            <div class="folder-icon"><i class="mdi mdi-folder"/><span class="folder-badge">{{ cat.artistCount }}</span></div>
+            <div class="folder-icon"><CoverImage kind="pasta" :name="cat.name" class="folder-cover" alt=""/><span class="folder-badge">{{ cat.artistCount }}</span></div>
             <div class="folder-info"><p class="folder-name">{{ cat.name }}</p><p class="folder-meta">{{ cat.songCount }} músicas · {{ cat.artistCount }} cantores</p></div>
           </button>
           <FolderSummary :tracks="cat.tracks"/>
@@ -59,7 +59,7 @@
       <div class="folders-grid">
         <article v-for="art in artists" :key="art.name" class="folder-card artist-folder">
           <button class="folder-open" @click="openArtist(art.name)" :aria-label="'Abrir pasta '+art.name">
-            <div class="folder-icon artist-icon"><img v-if="art.coverUrl" :src="art.coverUrl" class="artist-thumb" alt=""/><i v-else class="mdi mdi-account-music"/><span class="folder-badge">{{ art.songCount }}</span></div>
+            <div class="folder-icon artist-icon"><CoverImage kind="cantor" :name="art.name" class="artist-thumb" alt=""/><span class="folder-badge">{{ art.songCount }}</span></div>
             <div class="folder-info"><p class="folder-name">{{ art.name }}</p><p class="folder-meta">{{ art.songCount }} músicas</p></div>
           </button>
           <FolderSummary :tracks="art.tracks"/>
@@ -74,7 +74,7 @@
       </div>
       <div class="songs-list">
         <article v-for="(m,idx) in songs" :key="trackKey(m)" class="song-row" :class="{ 'song-playing':trackKey(player.current)===trackKey(m) }">
-          <span class="song-idx">{{ idx+1 }}</span><img :src="m.coverUrl || '/LogoMusic.jpg'" class="song-cover" alt=""/>
+          <span class="song-idx">{{ idx+1 }}</span><CoverImage :track="m" class="song-cover" alt=""/>
           <div class="song-info"><div class="song-title-wrap"><p class="song-title">{{ m.title }}</p></div><p class="song-artist">{{ m.cantor }} <span v-if="savedKeys.has(trackKey(m))" class="saved-badge">Salva offline</span></p></div>
           <div class="song-tipo hide-on-mobile"><span v-for="t in genresOf(m)" :key="t" class="tag">{{ t }}</span></div>
           <div class="song-actions">
@@ -1018,6 +1018,14 @@ onBeforeUnmount(()=>{loadRun++;window.removeEventListener(OFFLINE_EVENT,refreshO
   align-items: center;
   justify-content: center;
   font-size: 32px;
+}
+
+.folder-cover {
+  width: 64px;
+  height: 64px;
+  object-fit: cover;
+  border-radius: 14px;
+  display: block;
 }
 
 .artist-thumb {

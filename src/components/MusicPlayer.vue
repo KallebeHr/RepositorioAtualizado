@@ -19,7 +19,7 @@
 
       <div class="left-section">
         <div class="thumb">
-          <img src="/LogoMusic.jpg" class="cover" alt="" />
+          <CoverImage class="cover" :track="current" size="full" eager alt="" />
           <div class="artwork-shade" aria-hidden="true" />
           <div class="playback-badge" aria-hidden="true"><span class="activity-bars"><b /><b /><b /><b /></span><span>{{ player.error ? 'Áudio indisponível' : player.loading ? 'Carregando' : player.isPlaying ? 'Em reprodução' : 'Pausada' }}</span></div>
         </div>
@@ -69,7 +69,7 @@
             <v-list class="sleep-menu" aria-label="Opções do temporizador"><div class="sleep-heading"><i class="mdi mdi-weather-night" aria-hidden="true" /><div><strong>Ouça e descanse</strong><p>A música pausa ao final do tempo.</p></div></div><v-list-item v-for="minutes in [15,30,60]" :key="minutes" :title="'Pausar em ' + minutes + ' minutos'" @click="setTimer(minutes)" /><v-list-item v-if="player.sleepAt" title="Desativar temporizador" @click="setTimer(0)" /></v-list>
           </v-menu>
         </div>
-        <div class="volume-control">
+        <div v-if="player.volumeAdjustable" class="volume-control">
           <button class="btn-icon mute-control" @click.stop="toggleMute" :aria-label="player.volume === 0 ? 'Ativar som' : 'Silenciar música'" :title="player.volume === 0 ? 'Ativar som' : 'Silenciar'"><i :class="player.volume === 0 ? 'mdi mdi-volume-off' : player.volume < 0.5 ? 'mdi mdi-volume-medium' : 'mdi mdi-volume-high'" aria-hidden="true" /></button>
           <span class="volume-caption" aria-hidden="true">Volume</span>
           <input type="range" min="0" max="1" step="0.01" :value="player.volume" :style="{ '--range-progress': Math.round(player.volume * 100) + '%' }" @input="onVol" aria-label="Volume do player" :aria-valuetext="Math.round(player.volume * 100) + '%'" class="styled-slider vol-slider" />
@@ -89,7 +89,7 @@
         <template #item="{element:q,index:i}">
         <div class="row" :class="{ active: i === player.currentIndex }">
           <button type="button" class="queue-drag-handle" :aria-label="'Arrastar '+q.title+' na fila'" title="Arrastar para ordenar" @keydown.up.prevent="moveQueue(i,-1)" @keydown.down.prevent="moveQueue(i,1)"><i class="mdi mdi-drag" aria-hidden="true"/></button>
-          <button class="meta" @click="playAt(i)" :aria-label="'Ouvir ' + q.title" :aria-current="i === player.currentIndex ? 'true' : undefined"><span class="row-number">{{ String(i+1).padStart(2,'0') }}</span><span class="mini"><img src="/LogoMusic.jpg" alt="" /><span v-if="i === player.currentIndex" class="playing-overlay" aria-hidden="true"><span class="activity-bars" :class="{ paused: !player.isPlaying }"><b /><b /><b /><b /></span></span></span><span class="text"><span class="rt">{{ q.title }}</span><span class="ra">{{ q.cantor }}</span></span></button>
+          <button class="meta" @click="playAt(i)" :aria-label="'Ouvir ' + q.title" :aria-current="i === player.currentIndex ? 'true' : undefined"><span class="row-number">{{ String(i+1).padStart(2,'0') }}</span><span class="mini"><CoverImage :track="q" alt="" /><span v-if="i === player.currentIndex" class="playing-overlay" aria-hidden="true"><span class="activity-bars" :class="{ paused: !player.isPlaying }"><b /><b /><b /><b /></span></span></span><span class="text"><span class="rt">{{ q.title }}</span><span class="ra">{{ q.cantor }}</span></span></button>
           <div class="row-actions"><button @click="download(q)" title="Baixar" :aria-label="'Baixar ' + q.title"><i class="mdi mdi-download" aria-hidden="true" /></button><button @click="toggleFavorite(q)" class="favorite" :class="{ active: isFavorite(favoriteId(q)) }" :aria-pressed="!!isFavorite(favoriteId(q))" :aria-label="'Favoritar ' + q.title" title="Favoritar"><i :class="isFavorite(favoriteId(q)) ? 'mdi mdi-heart' : 'mdi mdi-heart-outline'" aria-hidden="true" /></button><button @click="remove(i)" title="Remover da Fila" :aria-label="'Remover ' + q.title + ' da fila'"><i class="mdi mdi-close" aria-hidden="true" /></button></div>
         </div>
         </template>
