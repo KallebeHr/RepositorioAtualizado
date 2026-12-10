@@ -54,12 +54,12 @@
             <div class="promo-heading">
               <span class="promo-overline">
                 <i class="mdi mdi-infinity"></i>
-                UMA VEZ. PARA SEMPRE.
+               Tenha Repertórios
               </span>
 
               <h2 id="promo-title">
-                SUA MÚSICA.
-                <span>SEM LIMITES.</span>
+               +APP PARA SEMPRE
+                <span>SEM PRECISAR PAGAR NUNCA MAIS.</span>
               </h2>
 
               <p class="promo-description">
@@ -106,7 +106,7 @@
                 </span>
 
                 <span class="cta-label">
-                  <strong>QUERO MEU ACESSO!</strong>
+                  <strong>QUERO O ACESSO VITALÍCIO!</strong>
                   <small>Comprar pelo WhatsApp</small>
                 </span>
 
