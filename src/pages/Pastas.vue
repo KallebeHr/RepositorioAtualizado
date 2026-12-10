@@ -6,9 +6,18 @@
         <template v-if="currentCategory"><span class="sep">›</span><button class="crumb" @click="goCategory">{{ currentCategory }}</button></template>
         <template v-if="currentArtist"><span class="sep">›</span><span class="crumb active">{{ currentArtist }}</span></template>
       </nav>
-      <button class="btn-search" @click="isOpen=true" aria-label="Buscar"><i class="mdi mdi-magnify"/><span>Buscar</span></button>
+     
+<button
+  class="btn-search"
+  @click="isOpen=true"
+  aria-label="Buscar músicas na biblioteca"
+>
+  <i class="mdi mdi-magnify search-icon"/>
+  <span>O que você quer ouvir?</span>
+</button>
+
     </header>
-    <section class="folder-intro">
+    <!-- <section class="folder-intro">
       <span class="eyebrow">SEU REPERTÓRIO ORGANIZADO</span>
       <h1>{{ currentArtist || currentCategory || 'Suas pastas de músicas' }}</h1>
       <p>Escolha um estilo e um cantor. Ouça a pasta, baixe um ZIP ou guarde as músicas para ouvir sem internet.</p>
@@ -18,7 +27,7 @@
         <button class="refresh-button" @click="load(true)" :disabled="loading || busy">Atualizar biblioteca</button>
       </div>
       <p v-if="!online" class="connection-note" role="status">Sem internet: mostrando as músicas salvas neste aparelho.</p>
-    </section>
+    </section> -->
     <p v-if="error" class="folder-error" role="alert">{{ error }}</p>
     <section v-if="currentCategory || currentArtist" class="folder-toolbar" aria-label="Ações da pasta">
       <div><strong>{{ folderTracks.length }} músicas nesta pasta</strong><small>{{ currentArtist ? [currentCategory,currentArtist].filter(Boolean).join(' / ') : 'Todos os cantores de '+currentCategory }}</small></div>
@@ -252,26 +261,82 @@ onBeforeUnmount(()=>{loadRun++;window.removeEventListener(OFFLINE_EVENT,refreshO
   flex-shrink: 0;
 }
 
-.btn-search {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 8px 14px;
-  border-radius: 10px;
-  background: var(--accent);
-  color: #fff;
-  border: none;
-  cursor: pointer;
-  font-size: 14px;
-  font-weight: 500;
-  white-space: nowrap;
-  transition: opacity 0.15s;
+
+
+/* HEADER MOBILE — SPOTIFY STYLE */
+@media (max-width: 600px) {
+
+  .topbar {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: center;
+    gap: 12px;
+
+    width: 100%;
+    padding: 12px 14px;
+
+    box-sizing: border-box;
+  }
+
+  .breadcrumb {
+    width: 100%;
+    min-width: 0;
+    flex: none;
+
+    overflow-x: auto;
+    white-space: nowrap;
+  }
+
+  .btn-search {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+    height: 50px;
+
+    flex: none;
+    box-sizing: border-box;
+
+    padding: 0 17px;
+    gap: 12px;
+
+    background: #242424;
+    border: 1px solid #353535;
+    border-radius: 999px;
+
+    color: #b3b3b3;
+    font-size: 14px;
+    font-weight: 500;
+
+    overflow: hidden;
+  }
+
+  .btn-search .search-icon {
+    display: inline-flex;
+    flex-shrink: 0;
+    font-size: 23px;
+    color: #b3b3b3;
+  }
+
+  .btn-search span {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .btn-search:hover {
+    background: #2a2a2a;
+    border-color: #444;
+  }
 }
 
-.btn-search:hover {
-  opacity: 0.85;
-}
+
 
 /* ── LOADING ── */
 .loading-state {
@@ -1344,6 +1409,81 @@ onBeforeUnmount(()=>{loadRun++;window.removeEventListener(OFFLINE_EVENT,refreshO
   margin: 0;
 }
 
+/* DESKTOP — BOTÃO DE BUSCA SPOTIFY */
+@media (min-width: 601px) {
+  .btn-search {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 12px;
+
+    width: 280px;
+    max-width: 320px;
+    height: 48px;
+    min-width: 220px;
+    flex: 0 0 auto;
+
+    padding: 0 18px;
+
+    background: #242424;
+    color: #b3b3b3;
+
+    border: 1px solid #3a3a3a;
+    border-radius: 999px;
+
+    font-size: 14px;
+    font-weight: 500;
+    letter-spacing: 0;
+
+    cursor: pointer;
+    box-sizing: border-box;
+
+    box-shadow:
+      inset 0 1px 0 rgba(255,255,255,.035),
+      0 2px 8px rgba(0,0,0,.15);
+
+    transition:
+      background .2s ease,
+      border-color .2s ease,
+      color .2s ease,
+      transform .2s ease,
+      box-shadow .2s ease;
+  }
+
+  .btn-search .search-icon {
+    font-size: 23px;
+    color: #b3b3b3;
+    flex-shrink: 0;
+  }
+
+  .btn-search span {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .btn-search:hover {
+    background: #303030;
+    border-color: #626262;
+    color: #fff;
+
+    box-shadow:
+      0 4px 14px rgba(0,0,0,.22),
+      inset 0 1px 0 rgba(255,255,255,.05);
+
+    transform: scale(1.015);
+  }
+
+  .btn-search:hover .search-icon {
+    color: #fff;
+  }
+
+  .btn-search:active {
+    transform: scale(.98);
+  }
+}
+
 @keyframes marqueeScroll {
   100% {
     transform: translateX(100%);
@@ -1365,7 +1505,6 @@ onBeforeUnmount(()=>{loadRun++;window.removeEventListener(OFFLINE_EVENT,refreshO
 
   .btn-search {
     padding: 8px 12px;
-    border-radius: 50%;
   }
 
   .hide-on-mobile {

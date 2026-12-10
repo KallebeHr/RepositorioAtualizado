@@ -13,6 +13,7 @@
   <DownloadsHub />
   <FeatureNotice />
   <EqualizerActivation />
+  <PromoBanner />
  </v-app>
 </template>
 <script setup>
@@ -28,6 +29,7 @@ import GlobalEqualizer from '@/components/GlobalEqualizer.vue'
 import AppInstall from '@/components/AppInstall.vue'
 import FeatureNotice from '@/components/FeatureNotice.vue'
 import EqualizerActivation from '@/components/EqualizerActivation.vue'
+import PromoBanner from '@/components/PromoBanner.vue'
 import { useAddonStore } from '@/stores/useAddonStore'
 import { usePlayerStore } from '@/stores/usePlayerStore'
 import { startDevicePresence } from '@/services/devices'

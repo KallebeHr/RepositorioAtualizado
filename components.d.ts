@@ -43,6 +43,7 @@ declare module 'vue' {
     Pc: typeof import('./src/components/pc.vue')['default']
     PlaylistPicker: typeof import('./src/components/PlaylistPicker.vue')['default']
     Preloader: typeof import('./src/components/Preloader.vue')['default']
+    PromoBanner: typeof import('./src/components/PromoBanner.vue')['default']
     Queue: typeof import('./src/components/Queue.vue')['default']
     QueueModal: typeof import('./src/components/QueueModal.vue')['default']
     R2TestPanel: typeof import('./src/components/R2TestPanel.vue')['default']
